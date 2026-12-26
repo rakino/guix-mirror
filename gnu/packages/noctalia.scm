@@ -19,9 +19,12 @@
 
 (define-module (gnu packages noctalia)
   #:use-module (gnu packages)
+  #:use-module (gnu packages acl)
+  #:use-module (gnu packages backup)
   #:use-module (gnu packages base)
   #:use-module (gnu packages bash)
   #:use-module (gnu packages calendar)
+  #:use-module (gnu packages compression)
   #:use-module (gnu packages cpp)
   #:use-module (gnu packages crypto)
   #:use-module (gnu packages curl)
@@ -55,6 +58,63 @@
   #:use-module (guix git-download)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (guix packages))
+
+(define-public luciole
+  (package
+    (name "luciole")
+    (version "1.3.0")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/noctalia-dev/luciole")
+             (commit (string-append "v" version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "0m769ai2m5dklncpy6q04v9xjmbpq6rcjpppnaqjz3sbxy5xp041"))))
+    (build-system meson-build-system)
+    (arguments
+     (list
+      #:build-type "release"
+      #:phases
+      #~(modify-phases %standard-phases
+          (add-after 'unpack 'fix-stb-header-paths
+            (lambda _
+              (substitute* (find-files "." "\\.cpp$|^meson\\.build$")
+                (("\\bstb/stb_") "stb_"))))
+          (add-before 'check 'set-assets-dir
+            (lambda _
+              (setenv "LUCIOLE_ASSETS_DIR" "../source/assets"))))))
+    (native-inputs (list pkg-config wayland-protocols))
+    (inputs (list acl
+                  cairo
+                  curl
+                  fontconfig
+                  freetype
+                  gdk-pixbuf
+                  glib
+                  harfbuzz
+                  libarchive
+                  libpng
+                  (librsvg-for-system)
+                  libxkbcommon
+                  libxml2
+                  mesa
+                  nlohmann-json
+                  pango
+                  stb-image-resize2
+                  tomlplusplus
+                  wayland
+                  xz))
+    (home-page "https://noctalia.dev/luciole")
+    (synopsis "Wayland-native file manager")
+    (description
+     "Luciole is a native Wayland file manager using Noctalia rendering and
+controls.
+
+Note: @code{gvfs-service-type} is required by luciole for some
+functionalities.")
+    (license license:expat)))
 
 (define-public noctalia-greeter
   (package
