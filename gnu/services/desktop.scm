@@ -74,7 +74,7 @@
   #:use-module (gnu packages admin)
   #:use-module (gnu packages bash)
   #:use-module (gnu packages cups)
-  #:use-module (gnu packages display-managers)
+  #:use-module (gnu packages noctalia)
   #:use-module (gnu packages dns)
   #:use-module (gnu packages freedesktop)
   #:use-module (gnu packages gnome)

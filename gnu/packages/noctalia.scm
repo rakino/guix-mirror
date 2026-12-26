@@ -56,6 +56,71 @@
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (guix packages))
 
+(define-public noctalia-greeter
+  (package
+    (name "noctalia-greeter")
+    (version "1.7.1")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/noctalia-dev/noctalia-greeter")
+                    (commit (string-append "v" version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "0c0sa37bs5m05mbdwmfaqq46yv73iyhd1incinz96sbjs7vc127a"))
+              (modules '((guix build utils)))
+              (snippet
+               #~(begin
+                   (delete-file-recursively "third_party")
+                   (substitute* "meson.build"
+                     ((".*third_party.*" all) (string-append "#" all)))))))
+    (build-system meson-build-system)
+    (arguments
+     (list
+      #:build-type "plain" ; as per upstream PACKAGING.md
+      #:phases
+      #~(modify-phases %standard-phases
+          (add-after 'unpack 'patch-shell-paths
+            (lambda* (#:key inputs #:allow-other-keys)
+              (substitute* (append (find-files "src" "\\.(sh|cpp)$")
+                                   (find-files "tests" "\\.(sh|cpp|py)$"))
+                (("/bin/sh") (search-input-file inputs "bin/sh")))))
+          (add-after 'unpack 'fix-stb-header-path
+            (lambda _
+              (substitute* "meson.build"
+                (("stb/stb_image_resize2.h")
+                 "stb_image_resize2.h"))
+              (substitute* (find-files "." "\\.(cpp|c|h|hpp)$")
+                (("#include <stb/stb_image_resize2.h>")
+                 "#include <stb_image_resize2.h>")))))))
+    (native-inputs (list pkg-config wayland-protocols))
+    (inputs (list cairo
+                  fontconfig
+                  freetype
+                  glib
+                  harfbuzz
+                  libinput
+                  libjxl
+                  (librsvg-for-system)
+                  libwebp
+                  libxkbcommon
+                  libxml2
+                  mesa
+                  nlohmann-json
+                  pango
+                  stb-image-resize2
+                  tomlplusplus
+                  wayland
+                  wlroots
+                  wuffs))
+    (home-page "https://noctalia.dev/greeter")
+    (synopsis "Noctalia-coupled greetd greeter")
+    (description
+     "A minimal login greeter for greetd that matches the look and feel of
+Noctalia Shell.")
+    (license license:expat)))
+
 (define-public noctalia-material-color-utilities-cpp
   ;; Upstream Noctalia developers say that the cpp part of
   ;; material color utilites is unmaintained for 2 years
@@ -246,3 +311,4 @@ launcher, notifications, a lock screen, wallpaper management, and settings.")
                    license:asl2.0
                    license:cc-by3.0
                    license:cc-by-sa3.0))))
+
