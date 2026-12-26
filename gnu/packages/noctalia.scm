@@ -1,0 +1,217 @@
+;;; GNU Guix --- Functional package management for GNU
+;;; Copyright © 2026 Stampede <stampede@tutamail.com>
+;;; Copyright © 2026 Edouard Klein <edk@beaver-labs.com>
+;;;
+;;; This file is part of GNU Guix.
+;;;
+;;; GNU Guix is free software; you can redistribute it and/or modify it
+;;; under the terms of the GNU General Public License as published by
+;;; the Free Software Foundation; either version 3 of the License, or (at
+;;; your option) any later version.
+;;;
+;;; GNU Guix is distributed in the hope that it will be useful, but
+;;; WITHOUT ANY WARRANTY; without even the implied warranty of
+;;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;;; GNU General Public License for more details.
+;;;
+;;; You should have received a copy of the GNU General Public License
+;;; along with GNU Guix.  If not, see <http://www.gnu.org/licenses/>.
+
+(define-module (gnu packages noctalia)
+  #:use-module (gnu packages base)
+  #:use-module (gnu packages bash)
+  #:use-module (gnu packages calendar)
+  #:use-module (gnu packages cpp)
+  #:use-module (gnu packages crypto)
+  #:use-module (gnu packages curl)
+  #:use-module (gnu packages fontutils)
+  #:use-module (gnu packages freedesktop)
+  #:use-module (gnu packages gawk)
+  #:use-module (gnu packages gl)
+  #:use-module (gnu packages glib)
+  #:use-module (gnu packages gnome)
+  #:use-module (gnu packages graphics)
+  #:use-module (gnu packages gtk)
+  #:use-module (gnu packages hardware)
+  #:use-module (gnu packages image)
+  #:use-module (gnu packages jemalloc)
+  #:use-module (gnu packages linux)
+  #:use-module (gnu packages lua)
+  #:use-module (gnu packages markup)
+  #:use-module (gnu packages maths)
+  #:use-module (gnu packages multiprecision)
+  #:use-module (gnu packages pkg-config)
+  #:use-module (gnu packages polkit)
+  #:use-module (gnu packages pulseaudio)
+  #:use-module (gnu packages shellutils)
+  #:use-module (gnu packages stb)
+  #:use-module (gnu packages version-control)
+  #:use-module (gnu packages window-management)
+  #:use-module (gnu packages xdisorg)
+  #:use-module (gnu packages xml)
+  #:use-module (guix build-system meson)
+  #:use-module (guix gexp)
+  #:use-module (guix git-download)
+  #:use-module ((guix licenses) #:prefix license:)
+  #:use-module (guix packages))
+
+(define-public noctalia-shell
+  (package
+    (name "noctalia-shell")
+    (version "5.8.0")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+              (url "https://github.com/noctalia-dev/noctalia")
+              (commit (string-append "v" version))))
+       (file-name (git-file-name "noctalia" version))
+       (sha256
+        (base32 "09xkksygyp3av2isq04yfl6vdl94zdflhzxxxf09rpw5xjmimsyl"))
+       (modules '((guix build utils)))
+       (snippet
+        #~(begin
+            ;; All bundled libraries are provided by package inputs.
+            (delete-file-recursively "third_party")
+            (delete-file-recursively "lib/third_party")))))
+    (build-system meson-build-system)
+    (arguments
+     (list
+      #:build-type "release"
+      #:configure-flags
+      #~(list "-Dtests=enabled"
+              "-Dnative_optimizations=false"
+              "-Djemalloc=enabled"
+              "-Dsystem_libraries=true")
+      #:phases
+      #~(modify-phases %standard-phases
+          (add-after 'unpack 'patch-shell-paths
+            (lambda* (#:key inputs #:allow-other-keys)
+              (let ((shell (search-input-file inputs "bin/sh")))
+                (substitute* (append (find-files "src" "\\.(sh|cpp)$")
+                                     (find-files "tests" "\\.(sh|cpp)$"))
+                  (("/bin/sh") shell))
+                (substitute* "assets/dev.noctalia.Noctalia.desktop"
+                  (("Exec=sh ")
+                   (string-append "Exec=" shell " "))))))
+          (add-after 'unpack 'fix-stb-header-paths
+            (lambda _
+              (substitute* (find-files "." "\\.cpp$|^meson\\.build$")
+                (("\\bstb/stb_") "stb_"))))
+          (add-before 'check 'set-test-tmpdir
+            (lambda _
+              ;; Prevent test failure due to too long a socket path
+              (setenv "TMPDIR" "/tmp")))
+          (add-before 'check 'set-test-assets-directory
+            (lambda _
+              (setenv "NOCTALIA_APP_ASSETS_DIR" "../source/assets")
+              (setenv "NOCTALIA_LIBRARY_ASSETS_DIR" "../source/lib/assets")))
+          (add-after 'install 'install-documentation
+            (lambda _
+              (let ((documentation (string-append #$output
+                                                  "/share/doc/noctalia")))
+                (install-file "../source/CREDITS.md" documentation)
+                (install-file "../source/LICENSE" documentation))))
+          (add-after 'install-documentation 'install-completions
+            (lambda _
+              (for-each
+               (lambda (shell path)
+                 (let ((completion (string-append #$output "/" path)))
+                   (mkdir-p (dirname completion))
+                   (with-output-to-file completion
+                     (lambda _
+                       (invoke (string-append #$output "/bin/noctalia")
+                               "completions" shell)))))
+               '("bash" "zsh" "fish")
+               '("share/bash-completion/completions/noctalia"
+                 "share/zsh/site-functions/_noctalia"
+                 "share/fish/vendor_completions.d/noctalia.fish"))))
+          (add-after 'install-completions 'wrap-runtime-dependencies
+            (lambda* (#:key inputs #:allow-other-keys)
+              (let ((runtime-path
+                     (map (lambda (command)
+                            (dirname (search-input-file inputs
+                                      command)))
+                          '("bin/awk"          ;theme hook text processing
+                            "bin/bash"         ;theme hook interpreter
+                            "bin/cat"          ;coreutils for theme hooks
+                            "bin/cmp"          ;avoid rewriting unchanged themes
+                            "bin/dconf"        ;optional GTK theme sync
+                            "bin/ddcutil"      ;external monitor brightness
+                            "bin/fc-list"      ;font picker
+                            "bin/git"          ;plugin Git sources and updates
+                            "bin/grep"         ;theme hook text processing
+                            "bin/pgrep"        ;theme hook process detection
+                            "bin/sed"          ;theme hook text processing
+                            "bin/wl-mirror"    ;display mirroring
+                            "bin/wlr-randr"    ;fallback display power control
+                            "bin/xdg-open")))) ;open links and OAuth pages.
+                (wrap-program (string-append #$output "/bin/noctalia")
+                  `("PATH" ":" prefix
+                    ,runtime-path))))))))
+    (native-inputs
+     (list dbus                         ;run D-Bus integration test
+           pkg-config                   ;locate build dependencies
+           tzdata-for-tests))
+    (inputs
+     (list
+      bash-minimal                          ;for wrapper and shell commands
+      cairo                                 ;2D and text rendering
+      coreutils-minimal                     ;standard tools for theme hooks
+      curl                                  ;HTTP client library
+      dconf                                 ;(opt) GTK theme synchronization
+      ddcutil                               ;(opt) external monitor brightness
+      diffutils                             ;cmp for theme hooks
+      fontconfig                            ;font discovery and fc-list
+      freetype                              ;font rasterization
+      gawk                                  ;awk for theme hooks
+      git-minimal                           ;plugin Git sources and updates
+      glib                                  ;GIO and GObject support
+      gmp                                   ;arbitrary-precision arithmetic
+      grep                                  ;pattern matching for theme hooks
+      harfbuzz                              ;text shaping
+      jemalloc                              ;recommended allocator on glibc
+      libical                               ;iCalendar parsing
+      libjxl                                ;JPEG XL image decoding
+      libqalculate                          ;calculator launcher provider
+      libsndfile                            ;sound effect decoding
+      (librsvg-for-system)                  ;SVG image decoding
+      libsecret                             ;Secret Service client
+      libsodium                             ;encrypted state storage
+      libwebp                               ;WebP image decoding
+      libxkbcommon                          ;keyboard handling
+      libxml2                               ;XML parsing
+      linux-pam                             ;lock-screen authentication
+      md4c                                  ;notification Markdown parsing
+      mesa                                  ;EGL and OpenGL ES rendering
+      mpfr                                  ;floating-point arithmetic
+      nlohmann-json                         ;JSON parsing
+      (list fzy "static")                   ;fuzzy matcher library
+      (list luau "static")                  ;plugin scripting engine
+      noctalia-material-color-utilities-cpp ;color utilities
+      wuffs                                 ;image decoder
+      pango                                 ;text layout
+      pipewire-minimal                      ;PipeWire client library
+      polkit                                ;authorization agent and pkexec
+      procps                                ;pgrep and pkill for theme hooks
+      sdbus-c++                             ;D-Bus client and service support
+      sed                                   ;stream editing for theme hooks
+      stb-image-resize2                     ;image resizing headers
+      stb-image-write                       ;image encoding headers
+      tomlplusplus                          ;configuration parsing
+      upower                                ;UPower daemon; enabled separately
+      wayland                               ;Wayland client library and scanner
+      wayland-protocols                     ;Wayland protocol definitions
+      wireplumber-minimal                   ;WirePlumber client library
+      wl-mirror                             ;display mirroring
+      wlr-randr                             ;fallback display power control
+      xdg-utils))                           ;Open links and OAuth pages.
+    (home-page "https://github.com/noctalia-dev/noctalia")
+    (synopsis "Wayland desktop shell")
+    (description
+     "Noctalia is a full Wayland desktop shell providing bars, a dock,
+launcher, notifications, a lock screen, wallpaper management, and settings.")
+    (license (list license:expat
+                   license:asl2.0
+                   license:cc-by3.0
+                   license:cc-by-sa3.0))))

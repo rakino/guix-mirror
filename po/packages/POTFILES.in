@@ -438,6 +438,7 @@ gnu/packages/ncdu.scm
 gnu/packages/networking.scm
 gnu/packages/nickle.scm
 gnu/packages/nim.scm
+gnu/packages/noctalia.scm
 gnu/packages/node-xyz.scm
 gnu/packages/node.scm
 gnu/packages/notcurses.scm
