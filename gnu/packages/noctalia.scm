@@ -119,7 +119,7 @@ functionalities.")
 (define-public noctalia-greeter
   (package
     (name "noctalia-greeter")
-    (version "1.7.1")
+    (version "1.7.3")
     (source (origin
               (method git-fetch)
               (uri (git-reference
@@ -128,7 +128,7 @@ functionalities.")
               (file-name (git-file-name name version))
               (sha256
                (base32
-                "0c0sa37bs5m05mbdwmfaqq46yv73iyhd1incinz96sbjs7vc127a"))
+                "12jmqlhvhxslfcd5dz9gfnk7phqwy03mbxw2h2c08cx78q6w7b23"))
               (modules '((guix build utils)))
               (snippet
                #~(begin
