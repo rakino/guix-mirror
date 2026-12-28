@@ -362,7 +362,7 @@ to the original package."))))
       wl-mirror                             ;display mirroring
       wlr-randr                             ;fallback display power control
       xdg-utils))                           ;Open links and OAuth pages.
-    (home-page "https://github.com/noctalia-dev/noctalia")
+    (home-page "https://noctalia.dev/shell")
     (synopsis "Wayland desktop shell")
     (description
      "Noctalia is a full Wayland desktop shell providing bars, a dock,
